@@ -1,0 +1,151 @@
+#!/bin/sh
+
+# 1. Set System Hostname & Language (English only)
+uci set system.@system[0].hostname='WrtMax'
+uci commit system
+
+uci set luci.main.lang='en'
+uci -q delete luci.languages.zh_cn
+uci -q delete luci.languages.zh_tw
+uci set luci.languages.en='English'
+uci commit luci
+
+# 2. Merge WAN port into br-lan and set IP to 192.168.1.20
+# Remove wan and wan6 interfaces
+uci -q delete network.wan
+uci -q delete network.wan6
+
+# Support both DSA (ports list on @device[0]) and swconfig (ifname on lan)
+if uci -q get network.@device[0].ports >/dev/null 2>&1; then
+    CURRENT_PORTS=$(uci -q get network.@device[0].ports)
+    if ! echo "$CURRENT_PORTS" | grep -qw "wan"; then
+        uci add_list network.@device[0].ports='wan'
+    fi
+elif uci -q get network.lan.ifname >/dev/null 2>&1; then
+    CURRENT_IFNAME=$(uci -q get network.lan.ifname)
+    # Typical MT7621 swconfig uses eth0.1 (LAN) and eth0.2 (WAN)
+    if echo "$CURRENT_IFNAME" | grep -qw "eth0.1"; then
+        if ! echo "$CURRENT_IFNAME" | grep -qw "eth0.2"; then
+            uci set network.lan.ifname="$CURRENT_IFNAME eth0.2"
+        fi
+    elif ! echo "$CURRENT_IFNAME" | grep -qw "wan"; then
+        uci set network.lan.ifname="$CURRENT_IFNAME wan"
+    fi
+fi
+
+# Configure LAN IPv4 = 192.168.1.20, disable IPv6 assignment
+uci set network.lan.proto='static'
+uci set network.lan.ipaddr='192.168.1.20'
+uci set network.lan.netmask='255.255.255.0'
+uci -q delete network.lan.ip6assign
+uci commit network
+
+# 3. Disable DHCPv4 and DHCPv6 on LAN
+uci set dhcp.lan.ignore='1'
+uci -q delete dhcp.lan.dhcpv6
+uci -q delete dhcp.lan.ra
+uci -q delete dhcp.wan
+uci commit dhcp
+
+# 4. Firewall: Close all extra ports, allow port 80 by default, and keep port 443 rule disabled until enabled manually
+while uci -q delete firewall.@rule[0]; do :; done
+while uci -q delete firewall.@redirect[0]; do :; done
+while uci -q delete firewall.@forwarding[0]; do :; done
+
+# Remove WAN zone if present, keep LAN zone accepting input/output/forward
+idx=0
+while uci -q get firewall.@zone[$idx] >/dev/null 2>&1; do
+    zname=$(uci -q get firewall.@zone[$idx].name)
+    if [ "$zname" = "wan" ]; then
+        uci delete firewall.@zone[$idx]
+        continue
+    fi
+    if [ "$zname" = "lan" ]; then
+        uci set firewall.@zone[$idx].input='ACCEPT'
+        uci set firewall.@zone[$idx].output='ACCEPT'
+        uci set firewall.@zone[$idx].forward='ACCEPT'
+    fi
+    idx=$((idx + 1))
+done
+
+# Rule for HTTP Port 80 (Enabled by default)
+uci set firewall.allow_http=rule
+uci set firewall.allow_http.name='Allow-HTTP-80'
+uci set firewall.allow_http.src='lan'
+uci set firewall.allow_http.proto='tcp'
+uci set firewall.allow_http.dest_port='80'
+uci set firewall.allow_http.target='ACCEPT'
+uci set firewall.allow_http.enabled='1'
+
+# Rule for HTTPS Port 443 (Disabled by default; works immediately when enabled in Firewall settings)
+uci set firewall.allow_https=rule
+uci set firewall.allow_https.name='Allow-HTTPS-443'
+uci set firewall.allow_https.src='lan'
+uci set firewall.allow_https.proto='tcp'
+uci set firewall.allow_https.dest_port='443'
+uci set firewall.allow_https.target='ACCEPT'
+uci set firewall.allow_https.enabled='0'
+
+uci commit firewall
+
+# Configure uhttpd to listen on port 80 (and 443 if certificates exist / enabled)
+uci -q delete uhttpd.main.listen_http
+uci add_list uhttpd.main.listen_http='0.0.0.0:80'
+uci commit uhttpd
+
+# 5. Configure Wireless (2.4GHz & 5GHz)
+# Detect which radio is 2.4GHz and which is 5GHz
+RADIO_2G="radio0"
+RADIO_5G="radio1"
+for r in radio0 radio1; do
+    BAND=$(uci -q get wireless.$r.band)
+    HWMODE=$(uci -q get wireless.$r.hwmode)
+    CHAN=$(uci -q get wireless.$r.channel)
+    if [ "$BAND" = "5g" ] || [ "$HWMODE" = "11a" ] || [ "${CHAN:-0}" -gt 14 ] 2>/dev/null; then
+        RADIO_5G="$r"
+    else
+        RADIO_2G="$r"
+    fi
+done
+
+# 2.4GHz Radio Settings: Channel 6, 20MHz, Country CA, Max TX Power
+uci set wireless.$RADIO_2G.disabled='0'
+uci set wireless.$RADIO_2G.channel='6'
+uci set wireless.$RADIO_2G.htmode='HT20'
+uci set wireless.$RADIO_2G.country='CA'
+uci -q delete wireless.$RADIO_2G.txpower
+
+# 5GHz Radio Settings: Channel 36, 40MHz, Country CA, Max TX Power
+uci set wireless.$RADIO_5G.disabled='0'
+uci set wireless.$RADIO_5G.channel='36'
+uci set wireless.$RADIO_5G.htmode='VHT40'
+uci set wireless.$RADIO_5G.country='CA'
+uci -q delete wireless.$RADIO_5G.txpower
+
+# Configure default wifi-iface sections
+# Remove extra interfaces and recreate clean default_radio0 & default_radio1
+while uci -q delete wireless.@wifi-iface[0]; do :; done
+
+uci set wireless.default_2g=wifi-iface
+uci set wireless.default_2g.device="$RADIO_2G"
+uci set wireless.default_2g.network='lan'
+uci set wireless.default_2g.mode='ap'
+uci set wireless.default_2g.wds='0'
+uci set wireless.default_2g.ssid='AbduRaheem_2G'
+uci set wireless.default_2g.encryption='none'
+uci set wireless.default_2g.hidden='0'
+uci set wireless.default_2g.disabled='0'
+
+uci set wireless.default_5g=wifi-iface
+uci set wireless.default_5g.device="$RADIO_5G"
+uci set wireless.default_5g.network='lan'
+uci set wireless.default_5g.mode='ap'
+uci set wireless.default_5g.wds='1'
+uci set wireless.default_5g.ssid='AbduRaheem_5G'
+uci set wireless.default_5g.encryption='none'
+uci set wireless.default_5g.hidden='0'
+uci set wireless.default_5g.disabled='0'
+
+uci commit wireless
+
+exit 0

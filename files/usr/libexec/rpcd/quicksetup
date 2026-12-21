@@ -1,0 +1,88 @@
+#!/bin/sh
+
+. /usr/share/libubox/jshn.sh
+
+case "$1" in
+	list)
+		echo '{"get_vlan":{},"apply_vlan":{"vid":"String"}}'
+	;;
+	call)
+		case "$2" in
+			get_vlan)
+				VID=""
+				for sec in $(uci show wireless 2>/dev/null | grep "=wifi-iface" | cut -d'.' -f2 | cut -d'=' -f1); do
+					NET=$(uci -q get wireless.$sec.network)
+					case "$NET" in
+						VLAN*)
+							VID="${NET#VLAN}"
+							break
+						;;
+					esac
+				done
+				json_init
+				json_add_string "vid" "$VID"
+				json_dump
+			;;
+			apply_vlan)
+				read -r input
+				json_load "$input"
+				json_get_var VID vid
+
+				# Strip non-digits
+				VID=$(echo "$VID" | tr -cd '0-9')
+
+				if [ -z "$VID" ] || [ "$VID" -lt 1 ] || [ "$VID" -gt 4094 ] 2>/dev/null; then
+					json_init
+					json_add_string "result" "invalid_vid"
+					json_dump
+					exit 0
+				fi
+
+				# Clean previous Pro*/br-lan.* devices if re-applying same VID
+				idx=0
+				while uci -q get network.@device[$idx] >/dev/null 2>&1; do
+					dname=$(uci -q get network.@device[$idx].name)
+					if [ "$dname" = "br-lan.$VID" ] || [ "$dname" = "Pro$VID" ]; then
+						uci delete network.@device[$idx]
+						continue
+					fi
+					idx=$((idx + 1))
+				done
+
+				# Step A: Create 802.1q VLAN device on br-lan
+				uci add network device >/dev/null
+				uci set network.@device[-1].type='8021q'
+				uci set network.@device[-1].ifname='br-lan'
+				uci set network.@device[-1].vid="$VID"
+				uci set network.@device[-1].name="br-lan.$VID"
+
+				# Step B: Create Bridge Device named Pro<VID>
+				uci add network device >/dev/null
+				uci set network.@device[-1].type='bridge'
+				uci set network.@device[-1].name="Pro$VID"
+				uci add_list network.@device[-1].ports="br-lan.$VID"
+				uci set network.@device[-1].ipv6='0'
+
+				# Step C: Create Unmanaged Interface named VLAN<VID> (proto='none')
+				uci set network."VLAN$VID"=interface
+				uci set network."VLAN$VID".proto='none'
+				uci set network."VLAN$VID".device="Pro$VID"
+
+				# Step D: Bind 2.4GHz and 5GHz wireless interfaces to VLAN<VID>
+				for sec in $(uci show wireless 2>/dev/null | grep "=wifi-iface" | cut -d'.' -f2 | cut -d'=' -f1); do
+					uci set wireless.$sec.network="VLAN$VID"
+				done
+
+				# Step E: Commit and reload network & wireless
+				uci commit network
+				uci commit wireless
+				/etc/init.d/network reload >/dev/null 2>&1 &
+				wifi reload >/dev/null 2>&1 &
+
+				json_init
+				json_add_string "result" "ok"
+				json_dump
+			;;
+		esac
+	;;
+esac
