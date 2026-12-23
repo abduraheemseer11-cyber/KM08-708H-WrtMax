@@ -35,17 +35,30 @@ jobs:
       run: |
         sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /opt/ghc
         sudo -E apt-get -qq update
-        sudo -E apt-get -qq install ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache cmake cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev libreadline-dev libssl-dev libtool lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full patch pkgconf python2.7 python3 python3-pyelftools python3-setuptools qemu-utils rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev ca-certificates gpg
-        wget -O - https://apt.kitware.com/keys/kitware-archive-latest.asc 2>/dev/null | gpg --dearmor - | sudo tee /usr/share/keyrings/kitware-archive-keyring.gpg >/dev/null
-        echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ jammy main' | sudo tee /etc/apt/sources.list.d/kitware.list >/dev/null
-        sudo -E apt-get -qq update
-        sudo -E apt-get -qq install cmake
-        cmake --version
+        sudo -E apt-get -qq install ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev libreadline-dev libssl-dev libtool lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full patch pkgconf python2.7 python3 python3-pyelftools python3-setuptools qemu-utils rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev ca-certificates gpg
         sudo -E apt-get -qq autoremove --purge
         sudo -E apt-get -qq clean
         sudo timedatectl set-timezone "$TZ"
         sudo mkdir -p /workdir
         sudo chown $USER:$GROUPS /workdir
+
+    # Install CMake 3.31.6 from official Kitware release tarball.
+    # The Ubuntu 22.04 (jammy) apt repo from Kitware only ships 3.26.4,
+    # which is too old for recent LuCI feeds (rpcd-mod-luci requires 3.31+).
+    - name: Install CMake 3.31.6
+      run: |
+        set -e
+        CMAKE_VERSION=3.31.6
+        wget -q "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz" -O /tmp/cmake.tar.gz
+        sudo mkdir -p /opt
+        sudo tar -xzf /tmp/cmake.tar.gz -C /opt
+        sudo cp -r "/opt/cmake-${CMAKE_VERSION}-linux-x86_64/bin/"* /usr/local/bin/
+        sudo cp -r "/opt/cmake-${CMAKE_VERSION}-linux-x86_64/share/"* /usr/local/share/
+        hash -r
+        which cmake
+        cmake --version
+        # Verify >= 3.31 is now active
+        cmake --version | head -n1 | awk '{ if ($3+0 < 3.31) exit 1 }'
 
     - name: Clone source code
       working-directory: /workdir
