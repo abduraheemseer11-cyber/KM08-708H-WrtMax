@@ -12,8 +12,9 @@
 name: Update Checker
 
 env:
-  REPO_URL: https://github.com/Ahmed5871205/openwrt
-  REPO_BRANCH: master
+  # ✅ تم التصحيح: استخدام المستودع والفرع الصحيحين
+  REPO_URL: https://github.com/abduraheemseer11-cyber/KM08-708H-WrtMax
+  REPO_BRANCH: main
 
 on:
   workflow_dispatch:
