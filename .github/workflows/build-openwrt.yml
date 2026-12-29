@@ -54,7 +54,7 @@ jobs:
           help2man intltool libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev \
           libmpc-dev libmpfr-dev libncurses-dev libssl-dev \
           libtool libz-dev lua5.3 msmtp nano ninja-build p7zip p7zip-full \
-          patch pkgconf python3 python3-pip python3-ply python3-setuptools \
+          patch pkgconf python2.7 python3 python3-pip python3-ply python3-setuptools \
           qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
           uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
         sudo -E apt-get -qq autoremove --purge
@@ -62,6 +62,11 @@ jobs:
         sudo timedatectl set-timezone "$TZ"
         sudo mkdir -p /workdir
         sudo chown $USER:$GROUPS /workdir
+
+    - name: Set Python 2.7 as default python
+      run: |
+        sudo ln -sf /usr/bin/python2.7 /usr/bin/python
+        python --version
 
     - name: Clone source code
       working-directory: /workdir
