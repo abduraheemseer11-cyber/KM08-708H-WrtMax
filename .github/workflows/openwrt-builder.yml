@@ -34,7 +34,8 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
 
     steps:
     - name: Checkout
@@ -87,10 +88,8 @@ jobs:
       run: |
         cd openwrt
         make defconfig
-        # إجبار البناء على عدم إنتاج initramfs/kernel.bin والاكتفاء بـ squashfs-sysupgrade
         sed -i 's/^CONFIG_TARGET_ROOTFS_INITRAMFS=y/# CONFIG_TARGET_ROOTFS_INITRAMFS is not set/' .config
         sed -i 's/^CONFIG_TARGET_INITRAMFS_COMPRESSION_LZMA=y/# CONFIG_TARGET_INITRAMFS_COMPRESSION_LZMA is not set/' .config
-        # تعطيل تحويل تحذيرات الكيرنل إلى أخطاء (يحل خطأ mt753x_swconfig.c)
         sed -i 's/^CONFIG_KERNEL_WERROR=y/# CONFIG_KERNEL_WERROR is not set/' .config
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
@@ -98,7 +97,6 @@ jobs:
 
     - name: Patch mt753x driver warning
       run: |
-        # إضافة static للدالة لإزالة تحذير missing-prototypes في نواة 6.18
         find openwrt/target/linux -type f -name 'mt753x_swconfig.c' \
           -exec sed -i 's/^struct mt753x_mapping \*mt753x_find_mapping/static struct mt753x_mapping *mt753x_find_mapping/' {} +
 
