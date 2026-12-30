@@ -10,9 +10,9 @@
 # See /LICENSE for more information.
 #
 
-# Ensure the helloworld feed exists exactly once and is uncommented
-if grep -qE '^[[:space:]]*#?[[:space:]]*src-git[[:space:]]+helloworld' feeds.conf.default; then
-    sed -i -E 's|^[[:space:]]*#?[[:space:]]*(src-git[[:space:]]+helloworld.*)|\1|' feeds.conf.default
-else
-    echo 'src-git helloworld https://github.com/fw876/helloworld' >> feeds.conf.default
-fi
+# Uncomment a feed source
+#sed -i 's/^#\(.*helloworld\)/\1/' feeds.conf.default
+
+# Add a feed source
+#echo 'src-git helloworld https://github.com/fw876/helloworld' >>feeds.conf.default
+#echo 'src-git passwall https://github.com/xiaorouji/openwrt-passwall' >>feeds.conf.default

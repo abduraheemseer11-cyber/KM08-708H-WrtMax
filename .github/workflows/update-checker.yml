@@ -12,18 +12,18 @@
 
 name: Update Checker
 
-permissions:
-  contents: write
-  actions: write
-
 env:
-  REPO_URL: https://github.com/coolsnowwolf/lede
-  REPO_BRANCH: master
+  REPO_URL: https://github.com/openwrt/openwrt
+  REPO_BRANCH: openwrt-25.12
 
 on:
   workflow_dispatch:
 #  schedule:
-#    - cron: 0 */18 * * *
+#    - cron: '0 */18 * * *'
+
+permissions:
+  contents: write   # repository_dispatch
+  actions: write    # delete old workflow runs
 
 jobs:
   check:
@@ -39,7 +39,7 @@ jobs:
 
     - name: Compare Commit Hash
       id: cacheHash
-      uses: actions/cache@v3
+      uses: actions/cache@v6
       with:
         path: .commitHash
         key: commitHash_${{ steps.getHash.outputs.commitHash }}
@@ -51,7 +51,7 @@ jobs:
 
     - name: Trigger build
       if: steps.cacheHash.outputs.cache-hit != 'true'
-      uses: peter-evans/repository-dispatch@v2
+      uses: peter-evans/repository-dispatch@v4
       with:
         token: ${{ github.token }}
         event-type: Source Code Update
