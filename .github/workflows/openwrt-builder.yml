@@ -87,9 +87,20 @@ jobs:
       run: |
         cd openwrt
         make defconfig
+        # إجبار البناء على عدم إنتاج initramfs/kernel.bin والاكتفاء بـ squashfs-sysupgrade
+        sed -i 's/^CONFIG_TARGET_ROOTFS_INITRAMFS=y/# CONFIG_TARGET_ROOTFS_INITRAMFS is not set/' .config
+        sed -i 's/^CONFIG_TARGET_INITRAMFS_COMPRESSION_LZMA=y/# CONFIG_TARGET_INITRAMFS_COMPRESSION_LZMA is not set/' .config
+        # تعطيل تحويل تحذيرات الكيرنل إلى أخطاء (يحل خطأ mt753x_swconfig.c)
+        sed -i 's/^CONFIG_KERNEL_WERROR=y/# CONFIG_KERNEL_WERROR is not set/' .config
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
+
+    - name: Patch mt753x driver warning
+      run: |
+        # إضافة static للدالة لإزالة تحذير missing-prototypes في نواة 6.18
+        find openwrt/target/linux -type f -name 'mt753x_swconfig.c' \
+          -exec sed -i 's/^struct mt753x_mapping \*mt753x_find_mapping/static struct mt753x_mapping *mt753x_find_mapping/' {} +
 
     - name: Compile the firmware
       id: compile
@@ -103,7 +114,7 @@ jobs:
         echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
 
     - name: Check space usage
-      if: (!cancelled())
+      if: always()
       run: df -hT
 
     - name: Upload bin directory
@@ -115,23 +126,27 @@ jobs:
 
     - name: Organize files
       id: organize
-      if: env.UPLOAD_FIRMWARE == 'true' && !cancelled()
+      if: steps.compile.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true'
       run: |
         cd openwrt/bin/targets/*/*
         rm -rf packages
-        echo "FIRMWARE=$PWD" >> $GITHUB_ENV
+        mkdir -p release-files
+        cp *squashfs-sysupgrade.bin release-files/
+        (cd release-files && sha256sum *squashfs-sysupgrade.bin > sha256sums)
+        echo "FIRMWARE=$PWD/release-files" >> $GITHUB_ENV
         echo "status=success" >> $GITHUB_OUTPUT
+        ls -lh release-files
 
     - name: Upload firmware directory
       uses: actions/upload-artifact@main
-      if: steps.organize.outputs.status == 'success' && !cancelled()
+      if: steps.organize.outputs.status == 'success'
       with:
         name: OpenWrt_firmware${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
         path: ${{ env.FIRMWARE }}
 
     - name: Generate release tag
       id: tag
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      if: steps.organize.outputs.status == 'success' && env.UPLOAD_RELEASE == 'true'
       run: |
         echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
         touch release.txt
@@ -139,7 +154,7 @@ jobs:
 
     - name: Upload firmware to release
       uses: softprops/action-gh-release@master
-      if: steps.tag.outputs.status == 'success' && !cancelled()
+      if: steps.tag.outputs.status == 'success'
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
@@ -150,13 +165,14 @@ jobs:
 
     - name: Delete workflow runs
       uses: Mattraks/delete-workflow-runs@main
+      if: always()
       with:
         retain_days: 0
         keep_minimum_runs: 2
 
     - name: Remove old Releases
       uses: dev-drprasad/delete-older-releases@master
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      if: env.UPLOAD_RELEASE == 'true' && steps.tag.outputs.status == 'success'
       with:
         keep_latest: 3
         delete_tags: true
