@@ -18,7 +18,7 @@ on:
 
 env:
   REPO_URL: https://github.com/openwrt/openwrt
-  REPO_BRANCH: openwrt-25.12
+  REPO_BRANCH: openwrt-23.05
   DEVICE_PATCH: patches/mercury-km08-708h.patch
   TARGET_DEVICE: mercury_km08-708h
   FEEDS_CONF: feeds.conf.default
@@ -100,6 +100,14 @@ jobs:
       run: |
         cd openwrt
         make defconfig
+
+        # OpenWrt 23.05 uses Linux 5.15. Fail early if the selected source
+        # tree/configuration does not resolve to the requested kernel line.
+        if ! grep -q "^CONFIG_LINUX_5_15=y" .config; then
+          echo "::error::Linux 5.15 is not selected. Check REPO_BRANCH and target kernel configuration."
+          grep -E "^CONFIG_LINUX_[0-9_]+=y" .config || true
+          exit 1
+        fi
         if ! grep -q "^CONFIG_TARGET_ramips_mt7621_DEVICE_${TARGET_DEVICE}=y" .config; then
           echo "::error::Device ${TARGET_DEVICE} was dropped by 'make defconfig'"
           exit 1
