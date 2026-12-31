@@ -1,63 +1,63 @@
-#
-# https://github.com/P3TERX/Actions-OpenWrt
-#
-# File: .github/workflows/update-checker.yml
-# Description: Source code update checker
-#
-# Copyright (c) 2019-2024 P3TERX <https://p3terx.com>
-#
-# This is free software, licensed under the MIT License.
-# See /LICENSE for more information.
-#
-
-name: Update Checker
-
-env:
-  REPO_URL: https://github.com/openwrt/openwrt
-  REPO_BRANCH: openwrt-23.05
+name: OpenWrt Source Update Checker
 
 on:
   workflow_dispatch:
-#  schedule:
-#    - cron: '0 */18 * * *'
+  schedule:
+    - cron: '17 */12 * * *'
 
 permissions:
-  contents: write   # repository_dispatch
-  actions: write    # delete old workflow runs
+  contents: write
 
 jobs:
   check:
     runs-on: ubuntu-latest
-
     steps:
+      - name: Checkout build repository
+        uses: actions/checkout@v7
 
-    - name: Get Commit Hash
-      id: getHash
-      run: |
-        git clone --depth 1 $REPO_URL -b $REPO_BRANCH .
-        echo "commitHash=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+      - name: Restore previous source hashes
+        id: source-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .source-hashes
+          key: openwrt-source-hashes-${{ github.run_id }}
+          restore-keys: |
+            openwrt-source-hashes-
 
-    - name: Compare Commit Hash
-      id: cacheHash
-      uses: actions/cache@v6
-      with:
-        path: .commitHash
-        key: commitHash_${{ steps.getHash.outputs.commitHash }}
+      - name: Check both OpenWrt branches
+        id: check
+        env:
+          REPO_URL: https://github.com/openwrt/openwrt
+        run: |
+          set -euo pipefail
+          current=""
+          for branch in openwrt-23.05 openwrt-25.12; do
+            hash="$(git ls-remote "$REPO_URL" "refs/heads/$branch" | awk 'NR==1 {print $1}')"
+            if [ -z "$hash" ]; then
+              echo "::error::Could not read source hash for $branch"
+              exit 1
+            fi
+            printf '%s %s\n' "$branch" "$hash" >> current-hashes.txt
+          done
+          changed=false
+          if [ ! -f .source-hashes ] || ! cmp -s current-hashes.txt .source-hashes; then
+            changed=true
+          fi
+          cp current-hashes.txt .source-hashes
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          cat current-hashes.txt
 
-    - name: Save New Commit Hash
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      run: |
-        echo ${{ steps.getHash.outputs.commitHash }} | tee .commitHash
+      - name: Save current source hashes
+        if: always() && steps.check.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: .source-hashes
+          key: openwrt-source-hashes-${{ github.run_id }}
 
-    - name: Trigger build
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      uses: peter-evans/repository-dispatch@v4
-      with:
-        token: ${{ github.token }}
-        event-type: Source Code Update
+      - name: Trigger dual-version firmware build
+        if: steps.check.outputs.changed == 'true'
+        uses: peter-evans/repository-dispatch@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          event-type: Source Code Update
 
-    - name: Delete workflow runs
-      uses: Mattraks/delete-workflow-runs@v2
-      with:
-        retain_days: 0
-        keep_minimum_runs: 2
