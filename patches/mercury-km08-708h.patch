@@ -67,18 +67,6 @@ Signed-off-by: Muhammad AL-Qadhy <m.ismael@gmail.com>
  5 files changed, 239 insertions(+)
  create mode 100644 target/linux/ramips/dts/mt7621_mercury_km08-708h.dts
 
-diff --git a/package/boot/uboot-tools/uboot-envtools/files/ramips b/package/boot/uboot-tools/uboot-envtools/files/ramips
-index 6681476..723541c 100644
---- a/package/boot/uboot-tools/uboot-envtools/files/ramips
-+++ b/package/boot/uboot-tools/uboot-envtools/files/ramips
-@@ -75,6 +75,7 @@ linksys,ea7300-v2|\
- linksys,ea7500-v2|\
- linksys,ea8100-v1|\
- linksys,ea8100-v2|\
-+mercury,km08-708h|\
- mts,wg430223|\
- ubnt,edgerouter-x|\
- ubnt,edgerouter-x-sfp)
 diff --git a/target/linux/ramips/dts/mt7621_mercury_km08-708h.dts b/target/linux/ramips/dts/mt7621_mercury_km08-708h.dts
 new file mode 100644
 index 0000000..7cca731
