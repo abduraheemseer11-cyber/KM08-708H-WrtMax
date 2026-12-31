@@ -1,39 +1,65 @@
-# KT KM08-708H — Dual-version OpenWrt firmware builder
+# KT KM08-708H OpenWrt build
 
-This repository builds firmware for the **Mercury / KT KM08-708H** router in two independent GitHub Actions jobs. Both jobs start in parallel on every manual run and on a source-update dispatch:
+- Source: official OpenWrt, branch `openwrt-25.12`.
+- The device is not supported upstream yet. It is added by `patches/mercury-km08-708h.patch`,
+  taken from [openwrt/openwrt#19607](https://github.com/openwrt/openwrt/pull/19607) (open, not merged).
+- Run: Actions > OpenWrt Builder > Run workflow.
+- Flashing from stock firmware requires serial access and TFTP. Read the PR notes first.
 
-| Build | OpenWrt branch | Configuration |
-|---|---|---|
-| OpenWrt 23.05 | `openwrt-23.05` | `.config-23.05` |
-| OpenWrt 25.12 | `openwrt-25.12` | `.config-25.12` |
+## WrtMax defaults
 
-Both builds use target `ramips/mt7621` and profile `mercury_km08-708h`. The workflow applies the device-support patch only when the selected source branch does not already contain the device definition. It then runs `make defconfig` separately against each branch and stops if the device profile is not retained.
+Defined in `files/` (change them there):
 
-## Run
+| Setting | Value |
+|---|---|
+| LAN IP | 192.168.1.20/24, gateway and DNS 192.168.1.1 |
+| DHCP / DHCPv6 | not included |
+| Interfaces | LAN only (the WAN socket is bridged into LAN) |
+| 2.4 GHz | AbduRaheem_2G, open, channel 6, HT20, PA, txpower 32 |
+| 5 GHz | AbduRaheem_5G, open, channel 36, VHT40, PA, txpower 31 |
+| Services | HTTP (80) and SSH (22) |
 
-1. Open **GitHub → Actions → OpenWrt Builder**.
-2. Select **Run workflow**.
-3. One run starts two parallel jobs: OpenWrt 23.05 and OpenWrt 25.12.
-4. Download each firmware artifact separately. The artifact names include the OpenWrt version and workflow run number.
+Set a root password after the first login.
+Flash `sysupgrade.bin` **without keeping settings**, otherwise old settings stay.
 
-Each build also publishes a separate GitHub Release tag, so the parallel jobs do not overwrite the same release.
+---
 
-## Configuration files
+**English** | [中文](https://p3terx.com/archives/build-openwrt-with-github-actions.html)
 
-`.config-23.05` and `.config-25.12` are separate starting configurations copied from the project's previous `.config`. The matching OpenWrt branch resolves unsupported or changed Kconfig symbols with its own `make defconfig`. Edit both files when you want the same setting in both releases; edit only one when the setting should differ by version.
+# Actions-OpenWrt
 
-## Device support patch
+[![LICENSE](https://img.shields.io/github/license/mashape/apistatus.svg?style=flat-square&label=LICENSE)](https://github.com/P3TERX/Actions-OpenWrt/blob/master/LICENSE)
+![GitHub Stars](https://img.shields.io/github/stars/P3TERX/Actions-OpenWrt.svg?style=flat-square&label=Stars&logo=github)
+![GitHub Forks](https://img.shields.io/github/forks/P3TERX/Actions-OpenWrt.svg?style=flat-square&label=Forks&logo=github)
 
-`patches/mercury-km08-708h.patch` contains the KM08-708H DTS, image definition, LED mapping, and upgrade-platform entry. The build verifies the profile after patching and after `make defconfig`.
+A template for building OpenWrt with GitHub Actions
 
-## Update checker
+## Usage
 
-The scheduled update checker monitors both `openwrt-23.05` and `openwrt-25.12`. If either branch hash changes, it dispatches one builder run, which builds both versions.
+- Click the [Use this template](https://github.com/P3TERX/Actions-OpenWrt/generate) button to create a new repository.
+- Generate `.config` files using [Lean's OpenWrt](https://github.com/coolsnowwolf/lede) source code. ( You can change it through environment variables in the workflow file. )
+- Push `.config` file to the GitHub repository.
+- Select `Build OpenWrt` on the Actions page.
+- Click the `Run workflow` button.
+- When the build is complete, click the `Artifacts` button in the upper right corner of the Actions page to download the binaries.
 
-## Important installation warning
+## Tips
 
-The device-support patch documents installation through UART/U-Boot and TFTP. Do **not** assume that a factory image can be installed through the stock web interface. Confirm the device-specific recovery/install procedure and make a verified backup before flashing. An incorrect image or installation method can brick the router.
+- It may take a long time to create a `.config` file and build the OpenWrt firmware. Thus, before create repository to build your own firmware, you may check out if others have already built it which meet your needs by simply [search `Actions-Openwrt` in GitHub](https://github.com/search?q=Actions-openwrt).
+- Add some meta info of your built firmware (such as firmware architecture and installed packages) to your repository introduction, this will save others' time.
 
-## LuCI appearance and branding
+## Credits
 
-Both release builds add the upstream `luci-theme-argon` feed, select Argon instead of Bootstrap, and set the distribution name to **WrtMax**. The `files/` overlay installs a WrtMax SVG logo for Argon and a first-boot UCI default that selects `/luci-static/argon` as the active LuCI theme.
+- [Microsoft Azure](https://azure.microsoft.com)
+- [GitHub Actions](https://github.com/features/actions)
+- [OpenWrt](https://github.com/openwrt/openwrt)
+- [coolsnowwolf/lede](https://github.com/coolsnowwolf/lede)
+- [Mikubill/transfer](https://github.com/Mikubill/transfer)
+- [softprops/action-gh-release](https://github.com/softprops/action-gh-release)
+- [Mattraks/delete-workflow-runs](https://github.com/Mattraks/delete-workflow-runs)
+- [dev-drprasad/delete-older-releases](https://github.com/dev-drprasad/delete-older-releases)
+- [peter-evans/repository-dispatch](https://github.com/peter-evans/repository-dispatch)
+
+## License
+
+[MIT](https://github.com/P3TERX/Actions-OpenWrt/blob/main/LICENSE) © [**P3TERX**](https://p3terx.com)

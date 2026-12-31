@@ -1,0 +1,2 @@
+# Runs after 10-wifi-detect has created the radio sections
+[ "${ACTION}" = "add" ] && sh /usr/libexec/wrtmax-wifi

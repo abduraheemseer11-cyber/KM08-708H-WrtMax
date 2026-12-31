@@ -1,0 +1,50 @@
+#!/bin/sh
+# WrtMax factory defaults: applied on first boot and after a factory reset.
+# The marker is part of the config backup, so upgrades that keep settings skip this.
+[ "$(uci -q get system.@system[0].wrtmax_init)" = 1 ] && exit 0
+
+# System
+uci set system.@system[0].hostname='WrtMax'
+
+# LAN: static 192.168.1.20
+uci -q delete network.lan.ipaddr
+uci -q delete network.lan.netmask
+uci -q delete network.lan.ip6assign
+uci set network.lan.proto='static'
+uci add_list network.lan.ipaddr='192.168.1.20/24'
+# Main router, used only by this device itself (time sync, package downloads)
+uci set network.lan.gateway='192.168.1.1'
+uci -q delete network.lan.dns
+uci add_list network.lan.dns='192.168.1.1'
+uci set network.lan.delegate='0'
+
+# Only the LAN interface: drop WAN/WAN6 and bridge the WAN socket into LAN
+uci -q delete network.wan
+uci -q delete network.wan6
+uci -q delete network.globals.ula_prefix
+i=0
+while name="$(uci -q get network.@device[$i].name)"; do
+	if [ "$name" = 'br-lan' ]; then
+		uci -q del_list network.@device[$i].ports='wan'
+		uci add_list network.@device[$i].ports='wan'
+	fi
+	i=$((i + 1))
+done
+
+# Web interface on HTTP port 80 only
+uci -q delete uhttpd.main.listen_https
+uci set uhttpd.main.redirect_https='0'
+
+uci set system.@system[0].wrtmax_init='1'
+uci commit
+
+# Wi-Fi: wait for the radios; the hotplug script covers any that appear later
+n=0
+while [ $n -lt 20 ] && [ -z "$(ls /sys/class/ieee80211 2>/dev/null)" ]; do
+	sleep 1
+	n=$((n + 1))
+done
+/sbin/wifi config
+sh /usr/libexec/wrtmax-wifi
+
+exit 0

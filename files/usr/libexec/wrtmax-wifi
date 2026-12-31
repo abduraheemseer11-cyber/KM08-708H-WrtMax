@@ -1,0 +1,44 @@
+#!/bin/sh
+# Apply the default Wi-Fi settings once to each radio. Later user changes are kept.
+. /lib/functions.sh
+
+changed=0
+
+setup_radio() {
+	local dev="$1" applied band ssid channel htmode power
+	config_get applied "$dev" wrtmax
+	[ "$applied" = 1 ] && return
+	config_get band "$dev" band
+	case "$band" in
+		2g) ssid='AbduRaheem_2G'; channel=6;  htmode='HT20';  power=32 ;;
+		5g) ssid='AbduRaheem_5G'; channel=36; htmode='VHT40'; power=31 ;;
+		*) return ;;
+	esac
+
+	uci -q delete "wireless.default_$dev.key"
+	uci -q batch <<EOF
+set wireless.$dev.channel='$channel'
+set wireless.$dev.htmode='$htmode'
+set wireless.$dev.country='PA'
+set wireless.$dev.txpower='$power'
+set wireless.$dev.disabled='0'
+set wireless.$dev.wrtmax='1'
+set wireless.default_$dev=wifi-iface
+set wireless.default_$dev.device='$dev'
+set wireless.default_$dev.network='lan'
+set wireless.default_$dev.mode='ap'
+set wireless.default_$dev.ssid='$ssid'
+set wireless.default_$dev.encryption='none'
+set wireless.default_$dev.disabled='0'
+EOF
+	changed=1
+}
+
+lock /var/lock/wrtmax-wifi.lock
+config_load wireless
+config_foreach setup_radio wifi-device
+if [ "$changed" = 1 ]; then
+	uci commit wireless
+	/sbin/wifi reload >/dev/null 2>&1
+fi
+lock -u /var/lock/wrtmax-wifi.lock

@@ -1,5 +1,0 @@
-#!/bin/sh
-# Make Argon the active LuCI theme on first boot.
-uci -q set luci.main.mediaurlbase='/luci-static/argon'
-uci -q commit luci
-exit 0
