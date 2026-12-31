@@ -1,22 +1,39 @@
-# KT KM08-708H OpenWrt build (Linux 5.15)
+# KT KM08-708H — Dual-version OpenWrt firmware builder
 
-- Source: official OpenWrt, branch `openwrt-23.05` (Linux 5.15 series).
-- Target: `ramips/mt7621`, device profile `mercury_km08-708h`.
-- Device support is added by `patches/mercury-km08-708h.patch`, based on the device-support patch referenced in [openwrt/openwrt#19607](https://github.com/openwrt/openwrt/pull/19607).
-- Run: GitHub Actions → **OpenWrt Builder** → **Run workflow**.
-- The build workflow removes stale kernel-version selections from the supplied `.config`, runs `make defconfig`, and checks that Linux 5.15 and the KM08-708H profile remain selected.
+This repository builds firmware for the **Mercury / KT KM08-708H** router in two independent GitHub Actions jobs. Both jobs start in parallel on every manual run and on a source-update dispatch:
+
+| Build | OpenWrt branch | Configuration |
+|---|---|---|
+| OpenWrt 23.05 | `openwrt-23.05` | `.config-23.05` |
+| OpenWrt 25.12 | `openwrt-25.12` | `.config-25.12` |
+
+Both builds use target `ramips/mt7621` and profile `mercury_km08-708h`. The workflow applies the device-support patch only when the selected source branch does not already contain the device definition. It then runs `make defconfig` separately against each branch and stops if the device profile is not retained.
+
+## Run
+
+1. Open **GitHub → Actions → OpenWrt Builder**.
+2. Select **Run workflow**.
+3. One run starts two parallel jobs: OpenWrt 23.05 and OpenWrt 25.12.
+4. Download each firmware artifact separately. The artifact names include the OpenWrt version and workflow run number.
+
+Each build also publishes a separate GitHub Release tag, so the parallel jobs do not overwrite the same release.
+
+## Configuration files
+
+`.config-23.05` and `.config-25.12` are separate starting configurations copied from the project's previous `.config`. The matching OpenWrt branch resolves unsupported or changed Kconfig symbols with its own `make defconfig`. Edit both files when you want the same setting in both releases; edit only one when the setting should differ by version.
+
+## Device support patch
+
+`patches/mercury-km08-708h.patch` contains the KM08-708H DTS, image definition, LED mapping, and upgrade-platform entry. The build verifies the profile after patching and after `make defconfig`.
+
+## Update checker
+
+The scheduled update checker monitors both `openwrt-23.05` and `openwrt-25.12`. If either branch hash changes, it dispatches one builder run, which builds both versions.
 
 ## Important installation warning
 
-The patch notes describe installation from stock firmware using UART/serial access and TFTP. Do not flash an image using the stock web interface unless the device-specific installation method has been independently confirmed. Read the device-support patch and the upstream pull-request notes before flashing. A wrong image or installation method can brick the router.
+The device-support patch documents installation through UART/U-Boot and TFTP. Do **not** assume that a factory image can be installed through the stock web interface. Confirm the device-specific recovery/install procedure and make a verified backup before flashing. An incorrect image or installation method can brick the router.
 
-## Repository layout
+## LuCI appearance and branding
 
-- `.config` — user build configuration; kernel selection is resolved by OpenWrt 23.05 `make defconfig`.
-- `.github/workflows/openwrt-builder.yml` — firmware build workflow.
-- `.github/workflows/update-checker.yml` — source update checker and build trigger.
-- `patches/mercury-km08-708h.patch` — KM08-708H device support patch.
-- `diy-part1.sh`, `diy-part2.sh` — optional customization scripts.
-- `LICENSE` — original MIT license.
-
-The update checker only detects source commits and dispatches the builder; the firmware build and device-patch application happen in **OpenWrt Builder**.
+Both release builds add the upstream `luci-theme-argon` feed, select Argon instead of Bootstrap, and set the distribution name to **WrtMax**. The `files/` overlay installs a WrtMax SVG logo for Argon and a first-boot UCI default that selects `/luci-static/argon` as the active LuCI theme.

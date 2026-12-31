@@ -1,20 +1,19 @@
 #!/bin/bash
-#
-# https://github.com/P3TERX/Actions-OpenWrt
-# File name: diy-part2.sh
-# Description: OpenWrt DIY script part 2 (After Update feeds)
-#
-# Copyright (c) 2019-2024 P3TERX <https://p3terx.com>
-#
-# This is free software, licensed under the MIT License.
-# See /LICENSE for more information.
-#
+# WrtMax branding and Argon theme selection.
+set -euo pipefail
+cd "$(dirname "$0")"
 
-# Modify default IP
-#sed -i 's/192.168.1.1/192.168.50.5/g' package/base-files/files/bin/config_generate
+# Keep the distribution identity consistent in both release branches.
+if grep -q '^CONFIG_VERSION_DIST=' .config; then
+  sed -i 's/^CONFIG_VERSION_DIST=.*/CONFIG_VERSION_DIST="WrtMax"/' .config
+else
+  echo 'CONFIG_VERSION_DIST="WrtMax"' >> .config
+fi
 
-# Modify default theme
-#sed -i 's/luci-theme-bootstrap/luci-theme-argon/g' feeds/luci/collections/luci/Makefile
-
-# Modify hostname
-#sed -i 's/OpenWrt/P3TERX-Router/g' package/base-files/files/bin/config_generate
+# Select Argon instead of the stock Bootstrap theme.
+sed -i '/^CONFIG_PACKAGE_luci-theme-bootstrap=y$/d' .config
+if grep -q '^CONFIG_PACKAGE_luci-theme-argon=' .config; then
+  sed -i 's/^CONFIG_PACKAGE_luci-theme-argon=.*/CONFIG_PACKAGE_luci-theme-argon=y/' .config
+else
+  echo 'CONFIG_PACKAGE_luci-theme-argon=y' >> .config
+fi
